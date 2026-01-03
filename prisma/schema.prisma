@@ -1,0 +1,148 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String @id @default(uuid())
+  email    String @unique
+  name     String
+  role     String // ADMIN, PROFESSOR, STUDENT
+  isSuspended Boolean @default(false)
+  
+  // Relations
+  coursesTaught Course[] @relation("ProfessorCourses")
+  enrollments   Enrollment[]
+  attendanceRecords AttendanceRecord[]
+  attendanceAttempts AttendanceAttempt[]
+  overridesReceived AttendanceOverride[] @relation("StudentOverrides")
+  overridesGiven    AttendanceOverride[] @relation("ProfessorOverrides")
+}
+
+model Course {
+  id          String @id @default(uuid())
+  code        String @unique
+  name        String
+  professorId String
+  professor   User   @relation("ProfessorCourses", fields: [professorId], references: [id])
+  
+  enrollments Enrollment[]
+  sessions    Session[]
+}
+
+model Enrollment {
+  id        String   @id @default(uuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id])
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id])
+  enrolledAt DateTime @default(now())
+
+  @@unique([studentId, courseId])
+}
+
+model Session {
+  id          String   @id @default(uuid())
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id])
+  
+  startTime   DateTime @default(now())
+  endTime     DateTime?
+  status      String   // SCHEDULED, OPEN, CLOSED
+  qrSecret    String?  // Secret for generating QR tokens
+  
+  attendanceRecords AttendanceRecord[]
+  attendanceAttempts AttendanceAttempt[]
+  attendanceOverrides AttendanceOverride[]
+}
+
+// The IMMUTABLE, AUTOMATED truth of attendance
+model AttendanceRecord {
+  id        String   @id @default(uuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id])
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id])
+  
+  status    String   // PRESENT, FLAGGED
+  timestamp DateTime @default(now())
+  
+  @@unique([sessionId, studentId]) // One record per student per session
+}
+
+// Log of ALL attempts, including failures and duplicates
+model AttendanceAttempt {
+  id        String   @id @default(uuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id])
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id])
+  
+  outcome   String   // SUCCESS, FLAGGED, REJECTED
+  errorCode String?  // e.g., invalid_token, location_mismatch
+  metadata  String?  // JSON string for derived info
+  timestamp DateTime @default(now())
+}
+
+// Explicit overrides by Professors
+model AttendanceOverride {
+  id          String   @id @default(uuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id])
+  studentId   String
+  student     User     @relation("StudentOverrides", fields: [studentId], references: [id])
+  professorId String
+  professor   User     @relation("ProfessorOverrides", fields: [professorId], references: [id])
+  
+  status      String   // PRESENT, ABSENT, EXCUSED
+  timestamp   DateTime @default(now())
+  
+  @@unique([sessionId, studentId]) // Only one active override per student per session (simplify logic)
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String
+  actorRole String   @default("UNKNOWN") // Snapshot of role at time of action
+  action    String   // SESSION_CREATED, OVERRIDE, etc.
+  targetId  String?  // e.g., sessionId or studentId
+  details   String?
+  timestamp DateTime @default(now())
+}
+
+model InvalidSubmissionLog {
+  id        String   @id @default(uuid())
+  studentId String?
+  payload   String?
+  error     String
+  timestamp DateTime @default(now())
+}
+
+model AuthLog {
+  id        String   @id @default(uuid())
+  email     String
+  success   Boolean
+  timestamp DateTime @default(now())
+}
+
+model SystemConfig {
+  id Int @id @default(1) // Singleton
+  defaultSessionDurationSeconds Int @default(600)
+  maxSessionDurationSeconds Int @default(3600)
+  attendanceThresholdPercentage Int @default(75)
+}
+
+model AuthToken {
+  id        String   @id @default(uuid())
+  email     String   @unique // Enforces 1 active token per user
+  token     String   // Hashed
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
