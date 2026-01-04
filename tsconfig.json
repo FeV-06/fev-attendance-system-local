@@ -3,12 +3,11 @@
   "compilerOptions": {
     // File Layout
     // "rootDir": "./src",
-    // "rootDir": "./src",
-    "outDir": "./dist",
+    // "outDir": "./dist",
     // Environment Settings
     // See also https://aka.ms/tsconfig/module
     "module": "commonjs",
-    "target": "es2016",
+    "target": "es2020",
     "esModuleInterop": true,
     "types": [
       "node"

@@ -26,8 +26,7 @@ export async function apiRequest(endpoint: string, method: string = 'GET', body?
         headers['Authorization'] = `Bearer ${authToken}`;
     }
 
-    const baseUrl = import.meta.env.VITE_API_URL || '';
-    const res = await fetch(`${baseUrl}/api${endpoint}`, {
+    const res = await fetch(`/api${endpoint}`, {
         method,
         headers,
         body: body ? JSON.stringify(body) : undefined,
